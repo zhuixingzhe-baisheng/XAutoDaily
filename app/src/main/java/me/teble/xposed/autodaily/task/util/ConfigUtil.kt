@@ -5,6 +5,7 @@ import cn.hutool.core.util.ReUtil
 import com.charleskorn.kaml.Yaml
 import me.teble.xposed.autodaily.BuildConfig
 import me.teble.xposed.autodaily.hook.base.hostContext
+import me.teble.xposed.autodaily.hook.config.Config.accountConfig
 import me.teble.xposed.autodaily.hook.config.Config.xaConfig
 import me.teble.xposed.autodaily.hook.utils.ToastUtil
 import me.teble.xposed.autodaily.task.cron.pattent.CronPattern
@@ -31,6 +32,10 @@ import javax.crypto.Cipher
 
 
 object ConfigUtil {
+
+    /** 额外任务默认值版本，改动 extra_conf.yaml 中默认值时递增，触发一次旧值清理 */
+    private const val EXTRA_CONF_VERSION = 2
+    private const val EXTRA_CONF_VERSION_KEY = "extra_conf_env_version"
     /**
      * 获取配置版本列表：https://data.jsdelivr.com/v1/package/gh/teble/XAutoDaily-Conf
      * {"tags": [], "versions": ["1"]}
@@ -203,8 +208,29 @@ object ConfigUtil {
             else g.copy(preTasks = pre, tasks = tasks)
         }
         if (merged.isEmpty()) return baseConf
+        migrateExtraEnv(merged)
         LogUtil.i("合并额外任务配置 -> ${merged.flatMap { it.tasks }.map { it.id }}")
         return baseConf.copy(taskGroups = baseConf.taskGroups + merged)
+    }
+
+    /**
+     * 额外任务的默认值升级：旧版本会把默认值以“用户自定义值”持久化，
+     * 导致修改内置默认值后不生效。此处按版本做一次性清理。
+     */
+    private fun migrateExtraEnv(groups: List<TaskGroup>) {
+        if (accountConfig.getInt(EXTRA_CONF_VERSION_KEY, 0) >= EXTRA_CONF_VERSION) return
+        runCatching {
+            groups.forEach { g ->
+                ((g.preTasks ?: emptyList()) + g.tasks).forEach { task ->
+                    accountConfig.remove("${task.id}#${Const.ENV_VARIABLE}#hour")
+                    accountConfig.remove("${task.id}#${Const.ENV_VARIABLE}#minute")
+                }
+            }
+            accountConfig.putInt(EXTRA_CONF_VERSION_KEY, EXTRA_CONF_VERSION)
+            LogUtil.i("额外任务环境变量已重置至 v$EXTRA_CONF_VERSION")
+        }.onFailure {
+            LogUtil.e(it, "重置额外任务环境变量失败")
+        }
     }
 
     private fun loadExtraConf(): List<TaskGroup> {

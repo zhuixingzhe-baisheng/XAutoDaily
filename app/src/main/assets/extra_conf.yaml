@@ -31,7 +31,7 @@
           limit: 59
           default: 0
           desc: 自定义签到时间-分钟(默认 0 分)
-        - name: wc_prefix
+        - name: wc_svc
           type: string
           limit: 0
           default: OidbSvcTrpcTcp
@@ -46,7 +46,7 @@
           limit: 0
           default: '0'
           desc: OIDB serviceType(子命令号)，默认 0
-        - name: wc_f1
+        - name: wc_op
           type: string
           limit: 0
           default: '1'
@@ -74,7 +74,7 @@
       conditions:
       repeat: 1
       delay: 2
-      reqUrl: xa://WelfareManager/signIn?prefix=${wc_prefix}$&cmd=${wc_cmd}$&sub=${wc_sub}$&body=${wc_body_hex}$&f1=${wc_f1}$&f2=${wc_f2}$&timeout=${wc_timeout}$&timeoutOk=${wc_timeout_ok}$
+      reqUrl: xa://WelfareManager/signIn?prefix=${wc_svc}$&cmd=${wc_cmd}$&sub=${wc_sub}$&body=${wc_body_hex}$&f1=${wc_op}$&f2=${wc_f2}$&timeout=${wc_timeout}$&timeoutOk=${wc_timeout_ok}$
       reqMethod: ''
       reqHeaders:
       reqData:
