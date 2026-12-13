@@ -102,17 +102,17 @@ object FuncTaskReqUtil : ITaskReqUtil {
             url.startsWith("xa://WelfareManager/signIn") -> {
                 // 福利中心签到：OIDB 私有协议，命令/字段均可在任务环境变量中调整
                 manager = welfareManager
-                val ok = welfareManager.syncSignIn(
+                val err = welfareManager.syncSignIn(
                     prefix = paramMap["prefix"] ?: "OidbSvc",
                     cmdHex = paramMap["cmd"] ?: "9e9a",
                     serviceType = (paramMap["sub"] ?: "0").toInt(),
                     f1 = (paramMap["f1"] ?: "3").toInt(),
                     f2 = (paramMap["f2"] ?: "0").toInt()
                 )
-                if (ok) {
+                if (err.isEmpty()) {
                     message = "签到成功"
                 } else {
-                    message = "签到失败"
+                    message = err
                     resultCode = -1
                 }
             }

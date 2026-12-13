@@ -86,11 +86,10 @@ open class WelfareManager : BaseFunction(
         }
     }
 
-    private fun signIn(prefix: String, cmdHex: String, serviceType: Int, f1: Int, f2: Int): Int {
-        val cmdFlag = parseCmd(cmdHex)
+    private fun signIn(prefix: String, cmdFlag: Int, serviceType: Int, f1: Int, f2: Int): Int {
         val cmdString = "${prefix}.0x${Integer.toHexString(cmdFlag)}_$serviceType"
         val body = encodeBody(f1, f2)
-        LogUtil.i("welfare signIn -> cmd: $cmdString, body: ${body.joinToString("") { "%02x".format(it) }}")
+        LogUtil.i("welfare signIn -> cmd: $cmdString, body: ${hex(body, body.size)}")
         val toServiceMsg = OidbUtil.makeOIDBPkg(cmdString, cmdFlag, serviceType, body).apply {
             appSeq = welfareServlet.generateSeq()
             timeout = 10_000L
@@ -99,36 +98,78 @@ open class WelfareManager : BaseFunction(
         return toServiceMsg.appSeq
     }
 
+    /**
+     * 发送签到包并同步等待响应。
+     * @return 空串表示签到成功；非空为失败原因（含服务端 result / errorMsg）
+     */
     open fun syncSignIn(
         prefix: String = "OidbSvc",
         cmdHex: String = "9e9a",
         serviceType: Int = 0,
         f1: Int = 3,
         f2: Int = 0
-    ): Boolean {
-        val seq = signIn(prefix, cmdHex, serviceType, f1, f2)
+    ): String {
+        val cmdFlag = parseCmd(cmdHex)
+        val seq = signIn(prefix, cmdFlag, serviceType, f1, f2)
         val startTime = System.currentTimeMillis()
         while (System.currentTimeMillis() - startTime < 15_000) {
             Thread.sleep(120)
             val fromServiceMsg = welfareServlet.getReceiveAndRemove(seq) ?: continue
-            return parseResult(fromServiceMsg.wupBuffer)
+            LogUtil.i("welfare resp failCode=${fromServiceMsg.resultCode} cmd=${fromServiceMsg.serviceCmd}")
+            return parseResult(fromServiceMsg.wupBuffer, cmdFlag)
         }
         LogUtil.i("福利中心签到超时")
         throw TaskTimeoutException("福利中心签到超时")
     }
 
-    private fun parseResult(buf: ByteArray?): Boolean {
-        if (buf == null || buf.isEmpty()) return false
-        return runCatching {
-            val pkg = OIDBSSOPkg().mergeFrom(buf) as OIDBSSOPkg
-            val result = pkg.uint32_result.get()
-            LogUtil.i("福利中心签到响应 -> result: $result, msg: ${pkg.str_error_msg.get()}")
-            result == 0
-        }.getOrElse {
-            LogUtil.e(it, "解析福利中心签到响应失败")
-            false
+    /**
+     * 解析响应。QQ 的 wupBuffer 可能带 1~4 字节长度/版本前缀，
+     * 因此按偏移逐个尝试解析，并以 uint32_command 是否等于期望命令作为校验。
+     */
+    private fun parseResult(buf: ByteArray?, expectedCmd: Int): String {
+        if (buf == null || buf.isEmpty()) {
+            LogUtil.w("福利中心签到响应为空")
+            return "响应为空"
         }
+        LogUtil.i("welfare resp len=${buf.size} head=${hex(buf, 64)}")
+        val pkg = findOidbPkg(buf, expectedCmd)
+        if (pkg == null) {
+            LogUtil.w("福利中心签到响应无法按 OIDBSSOPkg 解析")
+            return "响应解析失败(len=${buf.size},head=${hex(buf, 16)})"
+        }
+        val result = pkg.uint32_result.get()
+        val errMsg = runCatching { pkg.str_error_msg.get() }.getOrDefault("")
+        LogUtil.i(
+            "福利中心签到响应 -> command=${pkg.uint32_command.get()} " +
+                "serviceType=${pkg.uint32_service_type.get()} result=$result msg=$errMsg " +
+                "body=${hex(pkg.bytes_bodybuffer.get().toByteArray(), 64)}"
+        )
+        return if (result == 0) "" else "result=$result${if (errMsg.isNotEmpty()) " msg=$errMsg" else ""}"
     }
+
+    private fun findOidbPkg(buf: ByteArray, expectedCmd: Int): OIDBSSOPkg? {
+        val maxOffset = minOf(buf.size - 1, 32)
+        // 优先：command 匹配
+        for (off in 0..maxOffset) {
+            val p = tryParseOidb(buf, off) ?: continue
+            if (p.uint32_command.get() == expectedCmd) return p
+        }
+        // 次选：command 未回传但带 result 字段
+        for (off in 0..maxOffset) {
+            val p = tryParseOidb(buf, off) ?: continue
+            if (p.uint32_result.has()) return p
+        }
+        return null
+    }
+
+    private fun tryParseOidb(buf: ByteArray, offset: Int): OIDBSSOPkg? = runCatching {
+        val pkg = OIDBSSOPkg()
+        pkg.mergeFrom(buf.copyOfRange(offset, buf.size))
+        pkg
+    }.getOrNull()
+
+    private fun hex(buf: ByteArray, max: Int): String =
+        buf.copyOfRange(0, minOf(buf.size, max)).joinToString("") { "%02x".format(it) }
 
     /** 解析 "9e9a" / "0x9e9a" 形式的命令号 */
     private fun parseCmd(cmdHex: String): Int {
