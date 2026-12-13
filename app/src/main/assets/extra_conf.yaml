@@ -61,15 +61,20 @@
           limit: 0
           default: '-'
           desc: 原始请求体hex(如 08011000)，设为 - 表示按 f1/f2 自动生成；协议有变时抓包填入即可
-        - name: wc_body_hex
+        - name: wc_timeout
           type: string
           limit: 0
-          default: '-'
-          desc: 原始请求体hex(如 08031000)，设为 - 表示按 f1/f2 自动生成；协议有变时抓包填入即可
+          default: '10'
+          desc: 等待服务端回包秒数
+        - name: wc_timeout_ok
+          type: string
+          limit: 0
+          default: '1'
+          desc: 无回包是否视为已签到：1=是(默认，重复签到服务端不回包)，0=否
       conditions:
       repeat: 1
       delay: 2
-      reqUrl: xa://WelfareManager/signIn?prefix=${wc_prefix}$&cmd=${wc_cmd}$&sub=${wc_sub}$&body=${wc_body_hex}$&f1=${wc_f1}$&f2=${wc_f2}$
+      reqUrl: xa://WelfareManager/signIn?prefix=${wc_prefix}$&cmd=${wc_cmd}$&sub=${wc_sub}$&body=${wc_body_hex}$&f1=${wc_f1}$&f2=${wc_f2}$&timeout=${wc_timeout}$&timeoutOk=${wc_timeout_ok}$
       reqMethod: ''
       reqHeaders:
       reqData:

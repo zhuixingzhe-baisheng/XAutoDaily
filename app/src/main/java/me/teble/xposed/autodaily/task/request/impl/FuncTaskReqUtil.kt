@@ -108,10 +108,12 @@ object FuncTaskReqUtil : ITaskReqUtil {
                     serviceType = (paramMap["sub"] ?: "0").toInt(),
                     bodyHex = paramMap["body"] ?: "",
                     f1 = (paramMap["f1"] ?: "1").toInt(),
-                    f2 = (paramMap["f2"] ?: "0").toInt()
+                    f2 = (paramMap["f2"] ?: "0").toInt(),
+                    timeoutMs = ((paramMap["timeout"] ?: "10").toIntOrNull() ?: 10) * 1000,
+                    timeoutAsSuccess = (paramMap["timeoutOk"] ?: "1") != "0"
                 )
                 if (err.isEmpty()) {
-                    message = "签到成功"
+                    message = welfareManager.lastMessage.ifEmpty { "签到成功" }
                 } else {
                     message = err
                     resultCode = -1

@@ -22,8 +22,8 @@ import java.lang.reflect.Method
  * 福利中心签到（QQ会员 → 生活福利 → 福利签到）。
  *
  * 该签到不是普通 HTTP 接口，而是 QQ 的 OIDB 私有协议：命令 0x9e9a(=40602)、serviceType 0，
- * 请求体为 protobuf {1:3, 2:0}。等价于抓包解出的：
- * 0x9e9a_0 -> {1:40602, 2:0, 3:0, 4:{1:3,2:0}, 6:"android x.x.x"}
+ * 请求体为 protobuf {1:1, 2:0}。等价于抓包解出的：
+ * OidbSvcTrpcTcp.0x9e9a_0 -> 00000022 089abd02 1000 1800 2204 08011000 320e "android x.x.x"
  * 其中 field4 即 bytes_bodybuffer，field6 为客户端版本（由 OidbUtil 自动填充宿主版本）。
  *
  * 发送方式与群签到(0xeb7)一致：通过 MobileQQServiceBase 把 ToServiceMsg 交给自注入的
@@ -32,6 +32,10 @@ import java.lang.reflect.Method
 open class WelfareManager : BaseFunction(
     TAG = "WelfareManager"
 ) {
+
+    /** 最近一次执行结果文案，供任务回调使用 */
+    var lastMessage: String = ""
+        private set
 
     lateinit var mRealHandlerReq: Method
     lateinit var mqqService: Any
@@ -101,7 +105,9 @@ open class WelfareManager : BaseFunction(
     /**
      * 发送签到包并同步等待响应。
      * @param bodyHex 原始请求体 hex（如 08011000）；为空或 "-" 时按 f1/f2 生成
-     * @return 空串表示签到成功；非空为失败原因（含服务端 result / errorMsg）
+     * @param timeoutMs 等待回包时长
+     * @param timeoutAsSuccess 无回包是否视为已签到（重复签到服务端不回包）
+     * @return 空串表示成功；非空为失败原因（含服务端 result / errorMsg）
      */
     open fun syncSignIn(
         prefix: String = "OidbSvcTrpcTcp",
@@ -109,16 +115,24 @@ open class WelfareManager : BaseFunction(
         serviceType: Int = 0,
         bodyHex: String = "",
         f1: Int = 1,
-        f2: Int = 0
+        f2: Int = 0,
+        timeoutMs: Int = 10_000,
+        timeoutAsSuccess: Boolean = true
     ): String {
         val cmdFlag = parseCmd(cmdHex)
         val seq = signIn(prefix, cmdFlag, serviceType, bodyHex, f1, f2)
         val startTime = System.currentTimeMillis()
-        while (System.currentTimeMillis() - startTime < 15_000) {
+        while (System.currentTimeMillis() - startTime < timeoutMs) {
             Thread.sleep(120)
             val fromServiceMsg = welfareServlet.getReceiveAndRemove(seq) ?: continue
             LogUtil.i("welfare resp failCode=${fromServiceMsg.resultCode} cmd=${fromServiceMsg.serviceCmd}")
             return parseResult(fromServiceMsg.wupBuffer, cmdFlag)
+        }
+        if (timeoutAsSuccess) {
+            // 已签到 / 重复请求时服务端不回包，按已完成处理，避免每天误报失败与重试
+            LogUtil.i("福利中心签到无回包(${timeoutMs}ms)，按已签到处理")
+            lastMessage = "签到完成(服务端未回包，通常表示今日已签到)"
+            return ""
         }
         LogUtil.i("福利中心签到超时")
         throw TaskTimeoutException("福利中心签到超时")
@@ -146,7 +160,16 @@ open class WelfareManager : BaseFunction(
                 "serviceType=${pkg.uint32_service_type.get()} result=$result msg=$errMsg " +
                 "body=${hex(pkg.bytes_bodybuffer.get().toByteArray(), 64)}"
         )
-        return if (result == 0) "" else "result=$result${if (errMsg.isNotEmpty()) " msg=$errMsg" else ""}"
+        return if (result == 0) {
+            lastMessage = if (pkg.bytes_bodybuffer.get().toByteArray().contentEquals(byteArrayOf(0x08, 0x01, 0x10, 0x01))) {
+                "签到成功(今日已完成)"
+            } else {
+                "签到成功"
+            }
+            ""
+        } else {
+            "result=$result${if (errMsg.isNotEmpty()) " msg=$errMsg" else ""}"
+        }
     }
 
     private fun findOidbPkg(buf: ByteArray, expectedCmd: Int): OIDBSSOPkg? {
