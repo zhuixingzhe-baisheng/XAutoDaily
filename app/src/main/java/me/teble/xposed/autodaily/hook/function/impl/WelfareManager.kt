@@ -90,25 +90,37 @@ open class WelfareManager : BaseFunction(
         val cmdString = "${prefix}.0x${Integer.toHexString(cmdFlag)}_$serviceType"
         val body = if (bodyHex.isNotBlank() && bodyHex != "-") parseHex(bodyHex) else encodeBody(f1, f2)
         LogUtil.i("welfare signIn -> cmd: $cmdString, body: ${hex(body, body.size)}")
-        val toServiceMsg = OidbUtil.makeOIDBPkg(cmdString, cmdFlag, serviceType, body).apply {
-            appSeq = welfareServlet.generateSeq()
-            timeout = 10_000L
+        val toServiceMsg = OidbUtil.makeOIDBPkg(cmdString, cmdFlag, serviceType, body)
+        // trpc 通道由客户端自己带 4 字节长度头，普通 OidbSvc 由 MSF 补
+        if (prefix.startsWith("OidbSvcTrpcTcp", true)) {
+            val raw = toServiceMsg.wupBuffer
+            val framed = ByteArray(raw.size + 4)
+            val n = raw.size
+            framed[0] = (n ushr 24).toByte()
+            framed[1] = (n ushr 16).toByte()
+            framed[2] = (n ushr 8).toByte()
+            framed[3] = n.toByte()
+            System.arraycopy(raw, 0, framed, 4, n)
+            toServiceMsg.putWupBuffer(framed)
+            LogUtil.i("welfare signIn -> framed: ${hex(framed, framed.size)}")
         }
+        toServiceMsg.appSeq = welfareServlet.generateSeq()
+        toServiceMsg.timeout = 10_000L
         sendReq(toServiceMsg)
         return toServiceMsg.appSeq
     }
 
     /**
      * 发送签到包并同步等待响应。
-     * @param bodyHex 原始请求体 hex（如 08031000）；为空或 "-" 时按 f1/f2 生成
+     * @param bodyHex 原始请求体 hex（如 08011000）；为空或 "-" 时按 f1/f2 生成
      * @return 空串表示签到成功；非空为失败原因（含服务端 result / errorMsg）
      */
     open fun syncSignIn(
-        prefix: String = "OidbSvc",
+        prefix: String = "OidbSvcTrpcTcp",
         cmdHex: String = "9e9a",
         serviceType: Int = 0,
         bodyHex: String = "",
-        f1: Int = 3,
+        f1: Int = 1,
         f2: Int = 0
     ): String {
         val cmdFlag = parseCmd(cmdHex)

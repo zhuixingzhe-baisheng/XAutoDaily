@@ -103,11 +103,11 @@ object FuncTaskReqUtil : ITaskReqUtil {
                 // 福利中心签到：OIDB 私有协议，命令/字段均可在任务环境变量中调整
                 manager = welfareManager
                 val err = welfareManager.syncSignIn(
-                    prefix = paramMap["prefix"] ?: "OidbSvc",
+                    prefix = paramMap["prefix"] ?: "OidbSvcTrpcTcp",
                     cmdHex = paramMap["cmd"] ?: "9e9a",
                     serviceType = (paramMap["sub"] ?: "0").toInt(),
                     bodyHex = paramMap["body"] ?: "",
-                    f1 = (paramMap["f1"] ?: "3").toInt(),
+                    f1 = (paramMap["f1"] ?: "1").toInt(),
                     f2 = (paramMap["f2"] ?: "0").toInt()
                 )
                 if (err.isEmpty()) {
