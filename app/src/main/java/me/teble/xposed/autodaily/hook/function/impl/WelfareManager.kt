@@ -91,19 +91,7 @@ open class WelfareManager : BaseFunction(
         val body = if (bodyHex.isNotBlank() && bodyHex != "-") parseHex(bodyHex) else encodeBody(f1, f2)
         LogUtil.i("welfare signIn -> cmd: $cmdString, body: ${hex(body, body.size)}")
         val toServiceMsg = OidbUtil.makeOIDBPkg(cmdString, cmdFlag, serviceType, body)
-        // trpc 通道由客户端自己带 4 字节长度头，普通 OidbSvc 由 MSF 补
-        if (prefix.startsWith("OidbSvcTrpcTcp", true)) {
-            val raw = toServiceMsg.wupBuffer
-            val framed = ByteArray(raw.size + 4)
-            val n = raw.size
-            framed[0] = (n ushr 24).toByte()
-            framed[1] = (n ushr 16).toByte()
-            framed[2] = (n ushr 8).toByte()
-            framed[3] = n.toByte()
-            System.arraycopy(raw, 0, framed, 4, n)
-            toServiceMsg.putWupBuffer(framed)
-            LogUtil.i("welfare signIn -> framed: ${hex(framed, framed.size)}")
-        }
+        // 注意：MSF 会自动为 trpc 命令补 4 字节长度头，此处不能重复添加
         toServiceMsg.appSeq = welfareServlet.generateSeq()
         toServiceMsg.timeout = 10_000L
         sendReq(toServiceMsg)
