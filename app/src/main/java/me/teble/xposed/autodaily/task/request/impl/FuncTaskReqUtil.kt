@@ -6,6 +6,7 @@ import me.teble.xposed.autodaily.hook.function.proxy.FunctionPool.groupSignInMan
 import me.teble.xposed.autodaily.hook.function.proxy.FunctionPool.publicAccountManager
 import me.teble.xposed.autodaily.hook.function.proxy.FunctionPool.qzIntimateSpaceManager
 import me.teble.xposed.autodaily.hook.function.proxy.FunctionPool.sendMessageManager
+import me.teble.xposed.autodaily.hook.function.proxy.FunctionPool.welfareManager
 import me.teble.xposed.autodaily.hook.function.proxy.FunctionPool.yunDongStepsManager
 import me.teble.xposed.autodaily.task.model.Task
 import me.teble.xposed.autodaily.task.request.ITaskReqUtil
@@ -98,12 +99,29 @@ object FuncTaskReqUtil : ITaskReqUtil {
                 manager = qzIntimateSpaceManager
                 qzIntimateSpaceManager.doCheckInRequest(spaceId)
             }
+            url.startsWith("xa://WelfareManager/signIn") -> {
+                // 福利中心签到：OIDB 私有协议，命令/字段均可在任务环境变量中调整
+                manager = welfareManager
+                val ok = welfareManager.syncSignIn(
+                    prefix = paramMap["prefix"] ?: "OidbSvc",
+                    cmdHex = paramMap["cmd"] ?: "9e9a",
+                    serviceType = (paramMap["sub"] ?: "0").toInt(),
+                    f1 = (paramMap["f1"] ?: "3").toInt(),
+                    f2 = (paramMap["f2"] ?: "0").toInt()
+                )
+                if (ok) {
+                    message = "签到成功"
+                } else {
+                    message = "签到失败"
+                    resultCode = -1
+                }
+            }
             else -> return TaskResponse(null, "不支持的功能", 500)
         }
         if (!manager.isInit) {
             return TaskResponse(null, "功能版本不适配，详情请看日志", 201)
         }
-        return TaskResponse(null, if (message.isNotEmpty()) "执行成功" else message, resultCode)
+        return TaskResponse(null, if (message.isNotEmpty()) message else "执行成功", resultCode)
     }
 
     private fun splitParam(url: String): Map<String, String> {
