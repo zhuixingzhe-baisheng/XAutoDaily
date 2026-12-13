@@ -82,11 +82,7 @@
       callback:
         dataRegex:
         extracts:
-          - from: data
-            match: (.+)
-            key: msg
-            value: $this
         assert:
-        sucMsg: 签到成功
-        errMsg: $msg
+        sucMsg:
+        errMsg:
         replaces: []
