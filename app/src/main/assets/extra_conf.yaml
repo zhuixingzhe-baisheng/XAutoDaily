@@ -24,13 +24,13 @@
         - name: hour
           type: num
           limit: 23
-          default: 0
-          desc: 自定义签到时间-小时
+          default: 8
+          desc: 自定义签到时间-小时(默认 8 点)
         - name: minute
           type: num
           limit: 59
           default: 0
-          desc: 自定义签到时间-分钟
+          desc: 自定义签到时间-分钟(默认 0 分)
         - name: wc_prefix
           type: string
           limit: 0
