@@ -106,6 +106,7 @@ object FuncTaskReqUtil : ITaskReqUtil {
                     prefix = paramMap["prefix"] ?: "OidbSvc",
                     cmdHex = paramMap["cmd"] ?: "9e9a",
                     serviceType = (paramMap["sub"] ?: "0").toInt(),
+                    bodyHex = paramMap["body"] ?: "",
                     f1 = (paramMap["f1"] ?: "3").toInt(),
                     f2 = (paramMap["f2"] ?: "0").toInt()
                 )

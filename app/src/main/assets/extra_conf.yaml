@@ -55,11 +55,16 @@
           type: string
           limit: 0
           default: '0'
-          desc: 请求体字段2(varint)，默认 0
+          desc: 请求体字段2(varint)，默认 0；仅在 wc_body_hex 为 - 时生效
+        - name: wc_body_hex
+          type: string
+          limit: 0
+          default: '-'
+          desc: 原始请求体hex(如 08031000)，设为 - 表示按 f1/f2 自动生成；协议有变时抓包填入即可
       conditions:
       repeat: 1
       delay: 2
-      reqUrl: xa://WelfareManager/signIn?prefix=${wc_prefix}$&cmd=${wc_cmd}$&sub=${wc_sub}$&f1=${wc_f1}$&f2=${wc_f2}$
+      reqUrl: xa://WelfareManager/signIn?prefix=${wc_prefix}$&cmd=${wc_cmd}$&sub=${wc_sub}$&body=${wc_body_hex}$&f1=${wc_f1}$&f2=${wc_f2}$
       reqMethod: ''
       reqHeaders:
       reqData:

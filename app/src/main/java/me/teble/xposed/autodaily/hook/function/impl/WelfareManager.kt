@@ -86,9 +86,9 @@ open class WelfareManager : BaseFunction(
         }
     }
 
-    private fun signIn(prefix: String, cmdFlag: Int, serviceType: Int, f1: Int, f2: Int): Int {
+    private fun signIn(prefix: String, cmdFlag: Int, serviceType: Int, bodyHex: String, f1: Int, f2: Int): Int {
         val cmdString = "${prefix}.0x${Integer.toHexString(cmdFlag)}_$serviceType"
-        val body = encodeBody(f1, f2)
+        val body = if (bodyHex.isNotBlank() && bodyHex != "-") parseHex(bodyHex) else encodeBody(f1, f2)
         LogUtil.i("welfare signIn -> cmd: $cmdString, body: ${hex(body, body.size)}")
         val toServiceMsg = OidbUtil.makeOIDBPkg(cmdString, cmdFlag, serviceType, body).apply {
             appSeq = welfareServlet.generateSeq()
@@ -100,17 +100,19 @@ open class WelfareManager : BaseFunction(
 
     /**
      * 发送签到包并同步等待响应。
+     * @param bodyHex 原始请求体 hex（如 08031000）；为空或 "-" 时按 f1/f2 生成
      * @return 空串表示签到成功；非空为失败原因（含服务端 result / errorMsg）
      */
     open fun syncSignIn(
         prefix: String = "OidbSvc",
         cmdHex: String = "9e9a",
         serviceType: Int = 0,
+        bodyHex: String = "",
         f1: Int = 3,
         f2: Int = 0
     ): String {
         val cmdFlag = parseCmd(cmdHex)
-        val seq = signIn(prefix, cmdFlag, serviceType, f1, f2)
+        val seq = signIn(prefix, cmdFlag, serviceType, bodyHex, f1, f2)
         val startTime = System.currentTimeMillis()
         while (System.currentTimeMillis() - startTime < 15_000) {
             Thread.sleep(120)
@@ -170,6 +172,14 @@ open class WelfareManager : BaseFunction(
 
     private fun hex(buf: ByteArray, max: Int): String =
         buf.copyOfRange(0, minOf(buf.size, max)).joinToString("") { "%02x".format(it) }
+
+    private fun parseHex(str: String): ByteArray {
+        val h = str.trim().removePrefix("0x").replace(" ", "").replace("\n", "")
+        require(h.length % 2 == 0 && h.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) {
+            "body hex 不合法: $str"
+        }
+        return ByteArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }
 
     /** 解析 "9e9a" / "0x9e9a" 形式的命令号 */
     private fun parseCmd(cmdHex: String): Int {
