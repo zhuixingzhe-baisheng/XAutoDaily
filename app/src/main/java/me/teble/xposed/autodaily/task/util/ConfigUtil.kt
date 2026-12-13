@@ -9,8 +9,10 @@ import me.teble.xposed.autodaily.hook.config.Config.xaConfig
 import me.teble.xposed.autodaily.hook.utils.ToastUtil
 import me.teble.xposed.autodaily.task.cron.pattent.CronPattern
 import me.teble.xposed.autodaily.task.cron.pattent.CronPatternUtil
+import kotlinx.serialization.builtins.ListSerializer
 import me.teble.xposed.autodaily.task.model.MetaInfo
 import me.teble.xposed.autodaily.task.model.Task
+import me.teble.xposed.autodaily.task.model.TaskGroup
 import me.teble.xposed.autodaily.task.model.TaskProperties
 import me.teble.xposed.autodaily.ui.ConfUnit
 import me.teble.xposed.autodaily.ui.ConfUnit.lastFetchTime
@@ -177,8 +179,43 @@ object ConfigUtil {
                 ToastUtil.send("正在解压内置配置文件，如有选项更新，请前往配置目录进行勾选")
             }
         }
+        // 合并额外任务(assets/extra_conf.yaml，明文)，按任务 id 去重
+        conf = mergeExtraConf(conf)
         _conf = conf
         return conf
+    }
+
+    /**
+     * 加载 assets/extra_conf.yaml 中定义的额外任务（明文，无需加密），
+     * 按任务 id 去重后合并到现有配置。若官方远程配置已包含同 id 任务则跳过，
+     * 待官方配置上线后自动无缝切换、避免重复执行。
+     */
+    private fun mergeExtraConf(baseConf: TaskProperties): TaskProperties {
+        val extra = loadExtraConf()
+        if (extra.isEmpty()) return baseConf
+        val existingIds = baseConf.taskGroups.flatMap { g ->
+            (g.preTasks ?: emptyList()).map { it.id } + g.tasks.map { it.id }
+        }.toHashSet()
+        val merged = extra.mapNotNull { g ->
+            val pre = (g.preTasks ?: emptyList()).filter { it.id !in existingIds }
+            val tasks = g.tasks.filter { it.id !in existingIds }
+            if (tasks.isEmpty() && pre.isEmpty()) null
+            else g.copy(preTasks = pre, tasks = tasks)
+        }
+        if (merged.isEmpty()) return baseConf
+        LogUtil.i("合并额外任务配置 -> ${merged.flatMap { it.tasks }.map { it.id }}")
+        return baseConf.copy(taskGroups = baseConf.taskGroups + merged)
+    }
+
+    private fun loadExtraConf(): List<TaskGroup> {
+        val raw = getTextFromModuleAssets("extra_conf.yaml")
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            Yaml.default.decodeFromString(ListSerializer(TaskGroup.serializer()), raw)
+        }.getOrElse { e ->
+            LogUtil.e(e, "加载额外配置(extra_conf.yaml)失败")
+            emptyList()
+        }
     }
 
     private fun loadConf(): TaskProperties? {
